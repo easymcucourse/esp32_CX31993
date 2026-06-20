@@ -214,7 +214,7 @@ typedef struct __attribute__((packed)) {
 #define UAC2_MAX_CLOCK_MULTIPLIERS  4
 #define UAC2_MAX_TERMINALS          8
 #define UAC2_MAX_FEATURE_UNITS      4
-#define UAC2_MAX_AS_INTERFACES      4
+#define UAC2_MAX_AS_INTERFACES      8
 #define UAC2_MAX_ALT_SETTINGS       4
 
 typedef struct {

@@ -2582,34 +2582,9 @@ esp_err_t uac2_host_device_start(uac2_host_device_handle_t handle,
     }
     iface->interface_claimed = true;
 
-    // SET_INTERFACE to activate endpoints on device
-    err = ctrl_request_no_data(dev,
-        USB_BM_REQUEST_TYPE_DIR_OUT | USB_BM_REQUEST_TYPE_TYPE_STANDARD | USB_BM_REQUEST_TYPE_RECIP_INTERFACE,
-        USB_B_REQUEST_SET_INTERFACE, iface->alt_setting, iface->iface_num);
-    if (err != ESP_OK) {
-        esp_err_t cleanup_err = stream_abort_startup(iface);
-        if (cleanup_err != ESP_OK) {
-            ESP_LOGE(TAG, "Startup abort failed after SET_INTERFACE error %s: %s",
-                     esp_err_to_name(err), esp_err_to_name(cleanup_err));
-            err = cleanup_err;
-        }
-        release_locked_iface(iface);
-        return err;
-    }
-
+    // Keep the AS interface idle while programming the UAC2 clock. The CX31993
+    // Windows trace sets Clock Source 9 before the final SET_INTERFACE(1, alt).
     iface->state = UAC2_IFACE_STATE_READY;
-    err = ensure_iface_device_available(iface, UAC2_IFACE_STATE_READY,
-                                        "device_start after SET_INTERFACE");
-    if (err != ESP_OK) {
-        esp_err_t cleanup_err = stream_abort_startup(iface);
-        if (cleanup_err != ESP_OK) {
-            ESP_LOGE(TAG, "Startup abort failed after disconnect during SET_INTERFACE: %s",
-                     esp_err_to_name(cleanup_err));
-            err = cleanup_err;
-        }
-        release_locked_iface(iface);
-        return err;
-    }
 
     // Validate and set sample rate
     if (dev->clock_source_id != 0 && config->sample_freq > 0) {
@@ -2636,6 +2611,33 @@ esp_err_t uac2_host_device_start(uac2_host_device_handle_t handle,
             release_locked_iface(iface);
             return err;
         }
+    }
+
+    // SET_INTERFACE to activate endpoints on device after the clock is ready.
+    err = ctrl_request_no_data(dev,
+        USB_BM_REQUEST_TYPE_DIR_OUT | USB_BM_REQUEST_TYPE_TYPE_STANDARD | USB_BM_REQUEST_TYPE_RECIP_INTERFACE,
+        USB_B_REQUEST_SET_INTERFACE, iface->alt_setting, iface->iface_num);
+    if (err != ESP_OK) {
+        esp_err_t cleanup_err = stream_abort_startup(iface);
+        if (cleanup_err != ESP_OK) {
+            ESP_LOGE(TAG, "Startup abort failed after SET_INTERFACE error %s: %s",
+                     esp_err_to_name(err), esp_err_to_name(cleanup_err));
+            err = cleanup_err;
+        }
+        release_locked_iface(iface);
+        return err;
+    }
+    err = ensure_iface_device_available(iface, UAC2_IFACE_STATE_READY,
+                                        "device_start after SET_INTERFACE");
+    if (err != ESP_OK) {
+        esp_err_t cleanup_err = stream_abort_startup(iface);
+        if (cleanup_err != ESP_OK) {
+            ESP_LOGE(TAG, "Startup abort failed after disconnect during SET_INTERFACE: %s",
+                     esp_err_to_name(cleanup_err));
+            err = cleanup_err;
+        }
+        release_locked_iface(iface);
+        return err;
     }
 
     // Check for suspend-after-start flag
